@@ -1,0 +1,28 @@
+# Write unit tests for each file that has none, and prove that they catch bugs.
+# `tiermatic recipes` lists every setting.
+use: unit-tests
+with:
+  files: src/**/*.js
+  run: node --test {test}     # {test} is the new test file
+  # test: "{dir}/{stem}.test.{ext}"
+  # catch: 70                 # percentage of deliberate bugs the tests must catch
+
+# Run in every fresh checkout. Remove it if your project has nothing to install.
+setup:
+  - npm ci
+
+# Tidy the files each worker changed, before the checks.
+# format: npx prettier --write {changed}
+
+workers:
+  haiku: { agent: claude, model: haiku, count: 3 }
+  opus: { agent: claude, model: opus }
+
+escalate: [haiku, opus]
+
+limits:
+  tries: 2                    # a second go, knowing what went wrong, before moving up
+
+budget:
+  total: 5.00
+  per_task: 0.50

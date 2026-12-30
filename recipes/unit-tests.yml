@@ -1,0 +1,33 @@
+description: Write unit tests for each file that has none, and prove that they catch bugs.
+
+params:
+  files:
+    help: Source files to test, such as src/**/*.js
+  run:
+    help: Runs one test file, such as node --test {test}
+  test:
+    help: Where the tests for a file go
+    default: "{dir}/{stem}.test.{ext}"
+  exclude:
+    help: Files to leave alone
+    default: ["**/*.test.*", "**/*.spec.*", "**/*_test.*", "**/test_*", "**/*.d.ts"]
+  catch:
+    help: Percentage of deliberate bugs the tests must catch
+    default: 70
+
+title: Add unit tests
+commit: Add tests for {item}
+goal: Every source file has unit tests that would notice if it broke.
+
+tasks:
+  for_each: "{files}"
+  exclude: "{exclude}"
+  skip_if: test -e {test}
+  prompt: >
+    Write unit tests for {item} in {test}. Test what the code is meant to do: its normal behaviour, edge cases and
+    errors. Assert exact results. If this repository already has tests, follow their style. If you think you've found
+    a bug in {item}, don't write a test that expects the wrong behaviour. Leave that case out.
+
+accept:
+  - only_changes: "{test}"
+  - catches_bugs: { in: "{item}", run: "{run}", at_least: "{catch}" }

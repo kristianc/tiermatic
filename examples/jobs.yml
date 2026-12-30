@@ -1,0 +1,46 @@
+# Two jobs, one after the other: fix the lint errors, then write tests for the tidied files.
+# `tiermatic recipes` lists every setting a recipe has.
+goal: Leave src tidy and tested
+
+# These apply to every job, unless a job has its own.
+workers:
+  haiku: { agent: claude, model: haiku, count: 3 }
+  opus: { agent: claude, model: opus }
+
+escalate: [haiku, opus]
+
+# Run in every fresh checkout. Remove it if your project has nothing to install.
+setup:
+  - npm ci
+
+limits:
+  tries: 2                    # a second go, knowing what went wrong, before moving up
+
+# For the whole run.
+budget:
+  total: 10.00
+  per_task: 0.50
+
+# Each job starts from the accepted work of the ones before it, and works out its tasks then.
+jobs:
+  - name: lint
+    # required: true          # stop here if any task doesn't get done
+    budget: { total: 3.00 }   # the most this job can use. Tasks it doesn't reach are left for another time.
+    use: lint-fixes
+    with:
+      files: src/**/*.js
+      lint: npx eslint --max-warnings 0 {item}
+      test: npm test          # must fail if behaviour changes
+    # Checked after this job and every later one.
+    final:
+      - npx eslint src
+
+  - name: tests
+    use: unit-tests
+    with:
+      files: src/**/*.js
+      run: node --test {test} # {test} is the new test file
+
+# Checked once more on everything, before a branch is made.
+final:
+  - npm test

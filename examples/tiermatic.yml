@@ -1,0 +1,56 @@
+# What the work is for. Every worker sees this.
+goal: Give every service a useful set of unit tests
+
+# Who can do it. `model` is passed straight to the agent, so use the names its own CLI uses.
+workers:
+  haiku:
+    agent: claude        # claude, codex, opencode or command
+    model: haiku
+    count: 3
+  opus:
+    agent: claude
+    model: opus
+    count: 1
+
+  # With OpenCode installed and signed in to a provider, add low-cost models like this
+  # and put them in the first tier: escalate: [[kimi, glm], opus]
+  #
+  # kimi: { agent: opencode, model: openrouter/<kimi model>, count: 4 }
+  # glm:  { agent: opencode, model: openrouter/<glm model>, count: 2 }
+
+# One task for each committed file or folder that matches.
+tasks:
+  for_each: services/*
+  exclude: ["**/*.md"]
+  prompt: >
+    Write unit tests for {item}. Cover its main behaviour and its error cases.
+
+# Run in every fresh checkout before the work and before the checks.
+setup:
+  - npm ci
+
+# Tidy the files each worker changed, before the checks.
+# format: npx prettier --write {changed}
+
+# Every rule has to pass, in a clean checkout with only the worker's change applied.
+# If they already pass before any work is done, the task is skipped.
+accept:
+  - only_changes: "{item}/**/*.test.ts"
+  - run: npm test -- {item}
+
+# Who tries first, and who takes over when they fail.
+# Workers in the same inner list share the work.
+escalate: [haiku, opus]
+
+budget:
+  total: 5.00
+  per_task: 0.50
+
+limits:
+  attempt_timeout: 15m
+  check_timeout: 10m
+  tries: 1               # tries on each tier before moving up
+
+# Checked once on the combined work, before `tiermatic merge` creates a branch.
+final:
+  - npm test

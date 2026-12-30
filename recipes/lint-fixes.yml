@@ -1,0 +1,50 @@
+description: Fix lint errors file by file, without hiding them or changing what the code does.
+
+params:
+  files:
+    help: Files to fix, such as src/**/*.ts
+  lint:
+    help: Checks one file and fails on any problem, such as npx eslint --max-warnings 0 {item}
+  test:
+    help: Fails if behaviour changes, such as npm test
+  exclude:
+    help: Files to leave alone
+    default: []
+  suppressions:
+    help: Text that hides a lint error. Workers can't add any.
+    default:
+      - eslint-disable
+      - biome-ignore
+      - oxlint-disable
+      - prettier-ignore
+      - "@ts-ignore"
+      - "@ts-expect-error"
+      - "@ts-nocheck"
+      - noqa
+      - "type: ignore"
+      - "pylint: disable"
+      - "ruff: "
+      - "#[allow("
+      - "#![allow("
+      - "nolint"
+      - "rubocop:disable"
+
+title: Fix lint errors
+commit: Fix lint errors in {item}
+goal: Every file passes the linter, with no change in behaviour.
+
+tasks:
+  for_each: "{files}"
+  exclude: "{exclude}"
+  skip_if: "{lint}"
+  prompt: >
+    Fix every lint error in {item}, as reported by `{lint}`. Fix the cause of each one. Don't hide errors with
+    comments, don't delete code that is used, and don't change what the code does or what it exports.
+
+accept:
+  - only_changes: "{item}"
+  - no_new: "{suppressions}"
+  - run: "{lint}"
+  - run: "{test}"
+
+final: ["{test}"]
