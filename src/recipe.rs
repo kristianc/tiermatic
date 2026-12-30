@@ -1,7 +1,8 @@
 //! Recipes: ready-made tasks and checks. `use:` picks one and `with:` fills in its settings.
 
+use crate::yaml;
 use anyhow::{Context, Result, bail, ensure};
-use serde_yaml_ng::{Mapping, Value};
+use serde_json::{Map, Value};
 use std::path::Path;
 
 pub const BUILT_IN: [(&str, &str); 2] = [
@@ -22,7 +23,7 @@ pub struct Param {
 pub struct Recipe {
     pub description: String,
     pub params: Vec<Param>,
-    body: Mapping,
+    body: Map<String, Value>,
 }
 
 impl Recipe {
@@ -42,17 +43,16 @@ impl Recipe {
     }
 
     fn parse(text: &str) -> Result<Self> {
-        let mut body: Mapping = serde_yaml_ng::from_str(text)?;
+        let mut body: Map<String, Value> = yaml::read(text)?;
         for key in body.keys() {
-            let key = key.as_str().unwrap_or("?");
-            ensure!(ALLOWED.contains(&key), "a recipe can't set `{key}`");
+            ensure!(ALLOWED.contains(&key.as_str()), "a recipe can't set `{key}`");
         }
         let description = body.remove("description").and_then(|d| d.as_str().map(String::from)).unwrap_or_default();
         let mut params = Vec::new();
         if let Some(listed) = body.remove("params") {
-            for (name, details) in listed.as_mapping().context("`params` should be a list of names")? {
+            for (name, details) in listed.as_object().context("`params` should be a list of names")? {
                 params.push(Param {
-                    name: name.as_str().context("a param's name should be text")?.into(),
+                    name: name.clone(),
                     help: details.get("help").and_then(Value::as_str).unwrap_or_default().into(),
                     default: details.get("default").cloned(),
                 });
@@ -64,12 +64,11 @@ impl Recipe {
         Ok(Self { description, params, body })
     }
 
-    fn fill(&self, with: &Mapping) -> Result<Value> {
+    fn fill(&self, with: &Map<String, Value>) -> Result<Value> {
         for key in with.keys() {
-            let key = key.as_str().unwrap_or("?");
             let names: Vec<_> = self.params.iter().map(|p| p.name.as_str()).collect();
             ensure!(
-                names.contains(&key),
+                names.contains(&key.as_str()),
                 "`with` has `{key}`, which this recipe doesn't use. It takes: {}",
                 names.join(", ")
             );
@@ -82,7 +81,7 @@ impl Recipe {
         }
         // One setting can mention another, as in `run: node --test {test}`.
         let resolved: Vec<_> = values.iter().map(|(name, value)| (*name, substitute(value, &values))).collect();
-        Ok(substitute(&Value::Mapping(self.body.clone()), &resolved))
+        Ok(substitute(&Value::Object(self.body.clone()), &resolved))
     }
 }
 
@@ -105,9 +104,9 @@ fn substitute(target: &Value, values: &[(&str, Value)]) -> Value {
             }
             Value::String(text)
         }
-        Value::Sequence(items) => Value::Sequence(items.iter().map(|item| substitute(item, values)).collect()),
-        Value::Mapping(map) => {
-            Value::Mapping(map.iter().map(|(key, value)| (key.clone(), substitute(value, values))).collect())
+        Value::Array(items) => Value::Array(items.iter().map(|item| substitute(item, values)).collect()),
+        Value::Object(map) => {
+            Value::Object(map.iter().map(|(key, value)| (key.clone(), substitute(value, values))).collect())
         }
         other => other.clone(),
     }
@@ -115,25 +114,25 @@ fn substitute(target: &Value, values: &[(&str, Value)]) -> Value {
 
 /// Turns a file with `use` and `with` into a complete one. Other files are returned unchanged.
 pub fn expand(file: Value, beside: &Path) -> Result<Value> {
-    let Value::Mapping(mut file) = file else { return Ok(file) };
+    let Value::Object(mut file) = file else { return Ok(file) };
     let with = file.remove("with");
     let Some(name) = file.remove("use") else {
         ensure!(with.is_none(), "`with` only works together with `use`.");
-        return Ok(Value::Mapping(file));
+        return Ok(Value::Object(file));
     };
     let name = name.as_str().context("`use` should be a recipe's name")?.to_string();
     ensure!(!file.contains_key("tasks"), "The recipe `{name}` sets the tasks. Remove `tasks` and use `with`.");
     let with = match with {
-        None | Some(Value::Null) => Mapping::new(),
-        Some(Value::Mapping(with)) => with,
+        None | Some(Value::Null) => Map::new(),
+        Some(Value::Object(with)) => with,
         Some(_) => bail!("`with` should be a list of settings."),
     };
 
-    let Value::Mapping(recipe) = Recipe::load(&name, beside)?.fill(&with)? else { unreachable!("a mapping stays one") };
+    let Value::Object(recipe) = Recipe::load(&name, beside)?.fill(&with)? else { unreachable!("a mapping stays one") };
     for (key, value) in recipe {
         match (file.get_mut(&key), value) {
             // The file's own setup, checks and final checks are added to the recipe's.
-            (Some(Value::Sequence(own)), Value::Sequence(mut all)) => {
+            (Some(Value::Array(own)), Value::Array(mut all)) => {
                 all.append(own);
                 *own = all;
             }
@@ -143,7 +142,7 @@ pub fn expand(file: Value, beside: &Path) -> Result<Value> {
             }
         }
     }
-    Ok(Value::Mapping(file))
+    Ok(Value::Object(file))
 }
 
 #[cfg(test)]
@@ -157,8 +156,8 @@ escalate: [a]
 ";
 
     fn load(text: &str) -> Result<Config> {
-        let file = serde_yaml_ng::from_str(&format!("{WHO}{text}"))?;
-        let config: Config = serde_yaml_ng::from_value(expand(file, Path::new("."))?)?;
+        let file = yaml::read(&format!("{WHO}{text}"))?;
+        let config: Config = serde_json::from_value(expand(file, Path::new("."))?)?;
         config.validate()?;
         Ok(config)
     }

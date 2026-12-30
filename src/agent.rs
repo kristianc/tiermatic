@@ -185,7 +185,7 @@ mod tests {
     use super::*;
 
     fn worker(yaml: &str) -> Worker {
-        serde_yaml_ng::from_str(yaml).unwrap()
+        crate::yaml::read(yaml).unwrap()
     }
 
     #[test]

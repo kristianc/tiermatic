@@ -336,8 +336,8 @@ pub fn recipes() -> Result<()> {
                 None => "needed".into(),
                 Some(value) => match value.as_str() {
                     Some(text) => text.to_string(),
-                    None if value.is_sequence() => "optional".into(),
-                    None => serde_yaml_ng::to_string(value)?.trim().to_string(),
+                    None if value.is_array() => "optional".into(),
+                    None => serde_json::to_string(value)?.trim().to_string(),
                 },
             };
             rows.push(row([&format!("    {}", param.name), &default, &param.help]));

@@ -19,6 +19,7 @@ mod store;
 mod tougher;
 mod tryout;
 mod wake;
+mod yaml;
 
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Parser, Subcommand};

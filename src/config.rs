@@ -349,7 +349,7 @@ escalate: [cheap, senior]
 ";
 
     fn check(text: &str) -> Result<()> {
-        serde_yaml_ng::from_str::<Config>(text)?.validate()
+        crate::yaml::read::<Config>(text)?.validate()
     }
 
     #[test]

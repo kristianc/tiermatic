@@ -78,7 +78,7 @@ mod tests {
     use super::*;
 
     fn config(tasks: &str, only: &str) -> Config {
-        serde_yaml_ng::from_str(&format!(
+        crate::yaml::read(&format!(
             "workers: {{ a: {{ agent: claude }} }}\ntasks: {tasks}\naccept: [{{ only_changes: '{only}' }}]\nescalate: [a]"
         ))
         .unwrap()

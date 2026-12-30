@@ -2,9 +2,10 @@
 
 use crate::config::{Budget, Config, OneOrMany};
 use crate::recipe;
+use crate::yaml;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
-use serde_yaml_ng::{Mapping, Value};
+use serde_json::{Map, Value};
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -44,10 +45,10 @@ impl Project {
     }
 
     fn parse(text: &str, beside: &Path) -> Result<Self> {
-        match serde_yaml_ng::from_str(text)? {
-            Value::Mapping(file) if file.contains_key("jobs") => Self::ordered(file, beside),
+        match yaml::read(text)? {
+            Value::Object(file) if file.contains_key("jobs") => Self::ordered(file, beside),
             file => {
-                let config: Config = serde_yaml_ng::from_value(recipe::expand(file, beside)?)?;
+                let config: Config = serde_json::from_value(recipe::expand(file, beside)?)?;
                 config.validate()?;
                 Ok(Self::single(config))
             }
@@ -64,21 +65,19 @@ impl Project {
         }
     }
 
-    fn ordered(mut file: Mapping, beside: &Path) -> Result<Self> {
-        let title =
-            file.remove("title").map(serde_yaml_ng::from_value).transpose().context("`title` should be text")?;
+    fn ordered(mut file: Map<String, Value>, beside: &Path) -> Result<Self> {
+        let title = file.remove("title").map(serde_json::from_value).transpose().context("`title` should be text")?;
         let final_checks =
-            file.remove("final").map(serde_yaml_ng::from_value).transpose().context("`final` should be a list")?;
-        let Some(Value::Sequence(listed)) = file.remove("jobs") else { bail!("`jobs` should be a list.") };
+            file.remove("final").map(serde_json::from_value).transpose().context("`final` should be a list")?;
+        let Some(Value::Array(listed)) = file.remove("jobs") else { bail!("`jobs` should be a list.") };
         ensure!(!listed.is_empty(), "`jobs` needs at least one job.");
         for key in file.keys() {
-            let key = key.as_str().unwrap_or("?");
-            ensure!(SHARED.contains(&key), "`{key}` can't go beside `jobs`. Put it inside a job.");
+            ensure!(SHARED.contains(&key.as_str()), "`{key}` can't go beside `jobs`. Put it inside a job.");
         }
 
         let mut jobs: Vec<Job> = Vec::new();
         for (at, job) in listed.into_iter().enumerate() {
-            let Value::Mapping(mut job) = job else { bail!("Job {} should be a list of settings.", at + 1) };
+            let Value::Object(mut job) = job else { bail!("Job {} should be a list of settings.", at + 1) };
             let name = job.remove("name").and_then(|name| name.as_str().map(|name| name.trim().to_string()));
             let name = name.filter(|name| !name.is_empty() && !name.chars().any(char::is_control));
             let name = name.with_context(|| format!("Job {} needs a `name`.", at + 1))?;
@@ -86,13 +85,13 @@ impl Project {
             jobs.push(one_job(name.clone(), job, &file, beside).with_context(|| format!("in the job `{name}`"))?);
         }
 
-        if let Some(shared) = file.get("workers").and_then(Value::as_mapping) {
+        if let Some(shared) = file.get("workers").and_then(Value::as_object) {
             let used: HashSet<&String> = jobs.iter().flat_map(|job| job.config.workers.keys()).collect();
-            for name in shared.keys().filter_map(Value::as_str) {
-                ensure!(used.contains(&name.to_string()), "No job's `escalate` names the worker `{name}`.");
+            for name in shared.keys() {
+                ensure!(used.contains(name), "No job's `escalate` names the worker `{name}`.");
             }
         }
-        let budget = file.get("budget").cloned().map(serde_yaml_ng::from_value).transpose()?;
+        let budget = file.get("budget").cloned().map(serde_json::from_value).transpose()?;
         ensure!(
             budget.is_some() || jobs.iter().all(|job| job.config.budget.is_none()),
             "Add a `budget` beside `jobs` to cover the whole run."
@@ -128,41 +127,41 @@ impl Project {
     }
 }
 
-fn one_job(name: String, mut job: Mapping, shared: &Mapping, beside: &Path) -> Result<Job> {
-    let required = job.remove("required").map(serde_yaml_ng::from_value).transpose();
+fn one_job(name: String, mut job: Map<String, Value>, shared: &Map<String, Value>, beside: &Path) -> Result<Job> {
+    let required = job.remove("required").map(serde_json::from_value).transpose();
     let required = required.context("`required` should be true or false")?.unwrap_or(false);
     ensure!(!job.contains_key("title"), "`title` is for the whole run. Put it beside `jobs`.");
 
     let own_budget = match job.remove("budget") {
-        None => Mapping::new(),
-        Some(Value::Mapping(budget)) => budget,
+        None => Map::new(),
+        Some(Value::Object(budget)) => budget,
         Some(_) => bail!("`budget` should have `total`, `per_task` or both."),
     };
     let cap =
         own_budget.get("total").map(|total| total.as_f64().context("`budget.total` should be a number")).transpose()?;
     let own_workers = job.contains_key("workers");
     for (key, value) in shared {
-        if key.as_str() != Some("budget") && !job.contains_key(key) {
+        if key != "budget" && !job.contains_key(key) {
             job.insert(key.clone(), value.clone());
         }
     }
-    let mut budget = shared.get("budget").and_then(Value::as_mapping).cloned().unwrap_or_default();
+    let mut budget = shared.get("budget").and_then(Value::as_object).cloned().unwrap_or_default();
     budget.extend(own_budget);
     if !budget.is_empty() {
-        let mut budget: Budget = serde_yaml_ng::from_value(Value::Mapping(budget))?;
+        let mut budget: Budget = serde_json::from_value(Value::Object(budget))?;
         budget.per_task = budget.per_task.min(budget.total);
-        job.insert("budget".into(), serde_yaml_ng::to_value(budget)?);
+        job.insert("budget".into(), serde_json::to_value(budget)?);
     }
     // A job that names fewer workers leaves the shared ones it doesn't want out, which isn't a mistake.
     if !own_workers && let Some(escalate) = job.get("escalate").cloned() {
-        let tiers: Vec<OneOrMany> = serde_yaml_ng::from_value(escalate).context("`escalate` should be a list")?;
+        let tiers: Vec<OneOrMany> = serde_json::from_value(escalate).context("`escalate` should be a list")?;
         let wanted: HashSet<String> = tiers.iter().flat_map(OneOrMany::to_vec).collect();
-        if let Some(Value::Mapping(workers)) = job.get_mut("workers") {
-            workers.retain(|name, _| name.as_str().is_some_and(|name| wanted.contains(name)));
+        if let Some(Value::Object(workers)) = job.get_mut("workers") {
+            workers.retain(|name, _| wanted.contains(name));
         }
     }
 
-    let config: Config = serde_yaml_ng::from_value(recipe::expand(Value::Mapping(job), beside)?)?;
+    let config: Config = serde_json::from_value(recipe::expand(Value::Object(job), beside)?)?;
     config.validate()?;
     Ok(Job { name, required, cap, config })
 }
