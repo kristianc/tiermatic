@@ -5,7 +5,7 @@ Tiermatic runs code written by AI models on your computer, under your user accou
 ## What it does to limit the risk
 
 - Each worker gets its own copy of the repository. Tiermatic never changes your checkout or your existing branches. `merge` creates a new branch, and only `pr` sends anything to GitHub. It never force-pushes.
-- Claude workers run in Claude Code's restricted mode, with no shell, unless you set `shell: true`. With `try_checks: true` they can start your check commands and nothing else.
+- Claude workers run in Claude Code's restricted mode, with no shell, unless you set `shell: true`. With `try_checks: true` they can start your check commands and nothing else. The files `tiermatic init` makes turn this on.
 - Codex workers run in Codex's own workspace sandbox.
 - Links and submodules in a worker's change are refused. With `only_changes`, so is any file outside the task.
 - File names reach shell commands as variables, so a file's name can't run anything.

@@ -46,6 +46,9 @@ budget:
   total: 5.00
   per_task: 0.50
 
+# Let Claude workers run the check commands before they hand work in. They still have no shell.
+try_checks: true
+
 limits:
   attempt_timeout: 15m
   check_timeout: 10m

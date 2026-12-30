@@ -346,6 +346,8 @@ fn recipe_examples_and_local_recipes_work() {
     for recipe in ["unit-tests", "lint-fixes"] {
         std::fs::remove_file(project.path().join("tiermatic.yml")).unwrap();
         assert_eq!(project.run(&["init", recipe]).0, 0);
+        let made = std::fs::read_to_string(project.path().join("tiermatic.yml")).unwrap();
+        assert!(made.contains("\ntry_checks: true\n"), "{recipe}: workers should be able to try their checks");
         let (code, text) = project.run(&["plan"]);
         assert_eq!(code, 0, "{recipe}: {text}");
         assert!(text.contains("Tasks: 1") && text.contains("Accepted when:"), "{text}");

@@ -105,9 +105,11 @@ budget: { total: 5.00, per_task: 0.50 }
 - **`share: true` lets workers learn from each other.** Each new attempt sees recent tips from the other tasks, and why
   their work was turned down. It's off by default: in our small trial (four runs of the same seven tasks) it made no
   difference to how many passed or what they cost.
-- **`try_checks: true` lets Claude workers run your check commands before they hand work in.** They get one tool that runs
-  those commands and nothing else, so they still have no shell. It's off by default. It runs in the worker's copy, so a
-  command that writes files outside `only_changes` can get the work turned down, unless Git ignores them.
+- **`try_checks: true` lets Claude workers run your check commands before they hand work in.** Without it they can't run
+  the tests they write, so more work is turned down. They get one tool that runs those commands and nothing else, so they
+  still have no shell. The files `tiermatic init` makes turn it on. If you write your own, add it, because it's off unless
+  you do. It runs in the worker's copy, so a command that writes files outside `only_changes` can get the work turned
+  down, unless Git ignores them.
 - **Check types too.** Passing tests can still contain type errors, because most test runners don't look for them. In a
   TypeScript project, add a `run` check that type-checks the changed file.
 - **`only_changes` stops cheating.** Without it, a worker can pass by editing the checks.

@@ -15,6 +15,7 @@ Run this job with Tiermatic: $ARGUMENTS
 3. If `tiermatic recipes` lists one that fits, start from `tiermatic init <recipe>`. Otherwise write `for_each` (or `list`), `prompt`, `only_changes` and the check commands. A check must fail when the work is
    missing or empty. Try each one on the current code to confirm that it does.
    If the work has stages that build on each other, start from `tiermatic init jobs` and give each job its own budget.
+   Set `try_checks: true`, so Claude workers can run the checks before they hand work in.
 4. Put cheap workers in the first tier and one strong worker in the last. Set `budget.total` from `--budget`. If it
    wasn't given, ask.
 5. Run `tiermatic plan`. Show the person the tasks, workers, checks and budget, and wait for them to agree.

@@ -13,6 +13,9 @@ escalate: [haiku, opus]
 setup:
   - npm ci
 
+# Let Claude workers run the check commands before they hand work in. They still have no shell.
+try_checks: true
+
 limits:
   tries: 2                    # a second go, knowing what went wrong, before moving up
 
