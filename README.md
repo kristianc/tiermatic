@@ -2,6 +2,10 @@
 
 Give work to a mix of coding agents and keep only what passes your checks.
 
+Think of it as something like Docker Compose for coding agents. One YAML file describes the workers, the tasks, the
+checks and the budget. `tiermatic up` runs it, and `ps`, `logs` and `down` do what you'd expect. It doesn't use Docker or
+containers.
+
 Describe a job, such as "write tests for every service". Tiermatic splits it into tasks and hands them to low-cost
 models first. It checks each result in a clean checkout, and passes failures up to better models. At the end it
 shows what each model cost **per accepted task**.
